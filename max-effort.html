@@ -6,7 +6,7 @@
 <title>Max Effort Take Off</title>
 <meta name="theme-color" content="#10141a">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="C-130H maximum effort take-off computer — torque, take-off factor, minimum field length, refusal speed, Vto/Vobst, Vmca and acceleration check time, digitized from SMP 777 Section 3A per FOM-B 4.16.1.">
+<meta name="description" content="C-130H maximum effort take-off computer — torque, take-off factor, minimum field length, refusal speed, Vto/Vobst, Vmcg, Vmca and acceleration check time, digitized from SMP 777 Section 3A per FOM-B 4.16.1.">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -434,6 +434,12 @@
   .zone-ref li{margin:.15rem 0;}
   .zone-ref td.num{font-family:var(--font-mono); font-variant-numeric:tabular-nums; text-align:right; white-space:nowrap;}
   .zone-ref th.num{text-align:right;}
+  /* briefing table has six columns now (V_MCG added): tighten cell padding on phones so it still fits */
+  @media (max-width:480px){
+    .zone-ref.brief th, .zone-ref.brief td{padding-left:.35rem; padding-right:.35rem; letter-spacing:0;}
+    .zone-ref.brief th:first-child, .zone-ref.brief td:first-child{padding-left:.75rem; white-space:normal;}
+    .zone-ref.brief th:last-child, .zone-ref.brief td:last-child{padding-right:.75rem;}
+  }
 
   /* ---------- Procedure list ---------- */
   ol.proc{margin:0; padding:1.1rem 1.1rem 1.1rem 2.4rem; font-size:.88rem; color:var(--text);}
@@ -698,6 +704,11 @@
             <div class="sub">Fig 3A&#8209;54</div>
           </div>
           <div class="readout">
+            <div class="label">V<sub>MCG</sub> 1&#8209;eng, NWS</div>
+            <div class="value" id="outVmcg">&mdash;<small>KIAS</small></div>
+            <div class="sub" id="outVmcgSub">Fig 3A&#8209;57, with nosewheel steering</div>
+          </div>
+          <div class="readout">
             <div class="label">V<sub>MCA</sub> 1&#8209;eng, in GE</div>
             <div class="value" id="outVmca">&mdash;<small>KIAS</small></div>
             <div class="sub">Fig 3A&#8209;61</div>
@@ -771,14 +782,15 @@
         <p class="field-note" id="ladderCaption" style="margin-top:.6rem;">&mdash;</p>
       </div>
       <div style="overflow-x:auto; border-top:1px solid var(--border);">
-        <table class="zone-ref">
-          <thead><tr><th>Check Time / Speed</th><th class="num">V<sub>refusal</sub></th><th class="num">V<sub>rot</sub></th><th class="num">V<sub>obst</sub></th><th class="num">V<sub>MCA</sub></th></tr></thead>
+        <table class="zone-ref brief">
+          <thead><tr><th>Check Time / Speed</th><th class="num">V<sub>refusal</sub></th><th class="num">V<sub>rot</sub></th><th class="num">V<sub>obst</sub></th><th class="num">V<sub>MCG</sub></th><th class="num">V<sub>MCA</sub></th></tr></thead>
           <tbody>
             <tr>
               <td class="num" id="cardChk">&mdash;</td>
               <td class="num" id="cardVr">&mdash;</td>
               <td class="num" id="cardVrot">&mdash;</td>
               <td class="num" id="cardVobs">&mdash;</td>
+              <td class="num" id="cardVmcg">&mdash;</td>
               <td class="num" id="cardVmca">&mdash;</td>
             </tr>
           </tbody>
@@ -987,6 +999,24 @@
   function vmca(panel, oatC, paFt){
     var d = M.vmca[panel], keys = numKeys(d), pak = paFt/1000, br = bracket(keys, pak);
     var fa = pv(d[String(br[0])], oatC), fb = pv(d[String(br[1])], oatC);
+    var f = (br[1] === br[0]) ? 0 : (pak - br[0]) / (br[1] - br[0]);
+    return fa + (fb - fa) * f;
+  }
+
+  /* ---- Fig 3A-57: ground minimum control speed VMCG, 1 engine inoperative, 50 pct flaps,
+     WITH nosewheel steering, zero/normal bleed (dry runway, RCR 23). The printed curves are
+     straight segments with vertices at multiples of 10 degC and a knee at +46 degC, so the model
+     is piecewise-linear in OAT; the vertex values were fitted to ~2,000 traced pixel columns per
+     curve (rms 0.01 KIAS). Curves are labelled by pressure altitude in 1,000 ft: -1, SL(0), 4, 8,
+     12, 16. Gross weight does not enter this chart. Linear extrapolation past -60 / +67 degC. ---- */
+  var VMCG = {"T":[-60,-40,-20,0,20,40,46,67],"pa":{"-1":[97.94,94.70,91.80,89.44,87.05,84.48,83.49,78.01],"0":[96.73,93.55,90.65,88.24,85.66,83.13,82.01,76.32],"4":[92.12,88.95,86.08,83.19,80.38,76.70,75.36,70.73],"8":[87.05,83.81,80.65,77.62,74.30,70.56,69.47,65.68],"12":[81.49,78.12,74.87,71.44,68.22,65.13,64.17,60.83],"16":[75.63,71.87,68.55,65.58,62.97,60.22,59.43,56.72]}};
+  function vmcg(oatC, paFt){
+    var d = VMCG.pa, T = VMCG.T, keys = numKeys(d), pak = paFt/1000, br = bracket(keys, pak);
+    function seg(v){
+      var i = 0; while (i < T.length - 2 && oatC > T[i+1]) i++;
+      return v[i] + (v[i+1] - v[i]) * (oatC - T[i]) / (T[i+1] - T[i]);
+    }
+    var fa = seg(d[String(br[0])]), fb = seg(d[String(br[1])]);
     var f = (br[1] === br[0]) ? 0 : (pak - br[0]) / (br[1] - br[0]);
     return fa + (fb - fa) * f;
   }
@@ -1326,7 +1356,8 @@
       ['Vid briefad V<sub>rot</sub> kommer callout <span class="callout">&ldquo;&minus;Rotate&rdquo;</span> fr&aring;n styrman, varp&aring; bef&auml;lhavaren senast sl&auml;pper noshjulstyrningen, &ouml;vertar kontrollerna och roterar. Beakta m&ouml;jligheten att h&ouml;ja V<sub>rot</sub> med h&auml;nsyn till banl&auml;ngd och dylikt.',
        'Briefed V<sub>rot</sub> <b>' + kt(d.vrot) + '</b>, lift&#8209;off at V<sub>to</sub> <b>' + kt(d.vto) + '</b>.',
        'OBS! Kommandot &ldquo;&minus;My controls&rdquo; anv&auml;nds inte vid Max Effort, ni b&ouml;r dock diskutera n&auml;r bef&auml;lhavaren &ouml;vertar styrkolumnen.'],
-      ['Styrman guardar hela tiden throttle 1+4, beredd att vid motorbortfall dra av motst&aring;ende yttermotor till 10&nbsp;000 Tq utan anmodan.', ''],
+      ['Styrman guardar hela tiden throttle 1+4, beredd att vid motorbortfall dra av motst&aring;ende yttermotor till 10&nbsp;000 Tq utan anmodan.',
+       'V<sub>MCG</sub> <b>' + kt(d.vmcg) + '</b> (50&nbsp;% flaps, nosewheel steering, Fig 3A&#8209;57) &mdash; lowest speed at which an outboard engine failure during the ground run can still be held within 25&nbsp;ft of the centreline (SMP&nbsp;777)' + (d.vmcgNotDry ? '. <b>Runway not dry (RCR &lt; 23 / RSC &gt; 0): the without&#8209;nosewheel&#8209;steering chart is required and is not in this app.</b>' : '.')],
       ['F&aring;nga Obstacle Clearance Speed och h&aring;ll vid behov tills ni &auml;r fria fr&aring;n hinder.',
        'V<sub>obst</sub> <b>' + kt(d.vobs) + '</b>.'],
       ['Accelerera &ouml;ver V<sub>MCA</sub>.',
@@ -1413,6 +1444,9 @@
     var vmcaI2 = vmca('ige2', oat, pa);
     var vmcaO1 = vmca('oge1', oat, pa);
     var vmcaO2 = vmca('oge2', oat, pa);
+    var vmcgV = vmcg(oat, pa);
+    /* SMP 777: with-nosewheel-steering data only for dry runways (RCR 23, RSC 0) */
+    var vmcgNotDry = (cRcr < 23 || cRsc > 0);
 
     var autoChk = CHECK_STEPS.filter(function(v){ return v <= vrUsed - 10; })[0];
     if (autoChk === undefined) autoChk = 60;
@@ -1490,6 +1524,10 @@
       : 'Fig 3A&#8209;21&rarr;24, corrected &middot; uncorrected ' + fmt(vrRaw,0);
     document.getElementById('outVto').innerHTML = fmt(vto,0) + '<small>KIAS</small>';
     document.getElementById('outVobs').innerHTML = fmt(vobs,0) + '<small>KIAS</small>';
+    document.getElementById('outVmcg').innerHTML = fmt(vmcgV,0) + '<small>KIAS</small>';
+    document.getElementById('outVmcgSub').innerHTML = vmcgNotDry
+      ? 'Fig 3A&#8209;57 is the <b>with</b>&#8209;NWS chart &mdash; runway not dry, does not apply'
+      : 'Fig 3A&#8209;57, with nosewheel steering';
     document.getElementById('outVmca').innerHTML = fmt(vmcaI1,0) + '<small>KIAS</small>';
     document.getElementById('outVmcaO1').innerHTML = fmt(vmcaO1,0) + '<small>KIAS</small>';
     document.getElementById('outVmcaO2').innerHTML = fmt(vmcaO2,0) + '<small>KIAS</small>';
@@ -1542,13 +1580,17 @@
     document.getElementById('cardVr').textContent = fmt(vrUsed,0);
     document.getElementById('cardVrot').textContent = fmt(vrot,0);
     document.getElementById('cardVobs').textContent = fmt(vobs,0);
+    document.getElementById('cardVmcg').textContent = fmt(vmcgV,0) + (vmcgNotDry ? '*' : '');
     document.getElementById('cardVmca').textContent = fmt(vmcaI1,0);
 
     document.getElementById('ladderCaption').innerHTML = (vmcaI1 > vto)
       ? 'V<sub>MCA</sub> (' + fmt(vmcaI1,0) + ') lies above V<sub>to</sub> (' + fmt(vto,0) + '). That is normal for a maximum effort take&#8209;off &mdash; SMP&nbsp;777 does not floor max&#8209;effort take&#8209;off speed at V<sub>MCA</sub> the way it does for a normal take&#8209;off. You lift off below V<sub>MCA</sub> and accelerate through it: FOM&#8209;B step&nbsp;9.'
       : 'V<sub>MCA</sub> (' + fmt(vmcaI1,0) + ') is below V<sub>to</sub> (' + fmt(vto,0) + ') at this weight and condition, so the aircraft is controllable on one engine from lift&#8209;off.';
 
+    if (vmcgNotDry) document.getElementById('ladderCaption').innerHTML += ' <b>V<sub>MCG</sub>*</b> is read from the with&#8209;nosewheel&#8209;steering chart (Fig 3A&#8209;57, dry runway). With RCR &lt; 23 or RSC &gt; 0 SMP&nbsp;777 requires the without&#8209;nosewheel&#8209;steering chart, which is not in this app.';
+
     drawLadder([
+      {label:'VMCG', v: vmcgV, color:'var(--zone-c2)'},
       {label:'VMCA', v: vmcaI1, color:'var(--zone-c2)'},
       {label:'CHECK', v: chkSpeed, color:'var(--text-dim)'},
       {label:'VREF', v: vrUsed, color:'var(--zone-danger)'},
@@ -1576,6 +1618,7 @@
     rows.push(['Refusal speed used (limited to V<sub>to</sub>)', fmt(vrUsed,0) + ' KIAS', 'SMP 777 rule']);
     rows.push(['Max effort take-off speed', fmt(vto,0) + ' KIAS', 'Fig 3A-54']);
     rows.push(['Max effort obstacle clearance speed', fmt(vobs,0) + ' KIAS', 'Fig 3A-54']);
+    rows.push(['V<sub>MCG</sub> 1 eng inop, 50 % flaps, with nosewheel steering' + (vmcgNotDry ? ' (runway not dry &mdash; chart does not apply)' : ''), fmt(vmcgV,1) + ' KIAS', 'Fig 3A-57']);
     rows.push(['V<sub>MCA</sub> 1 eng inop, in ground effect', fmt(vmcaI1,0) + ' KIAS', 'Fig 3A-61']);
     rows.push(['V<sub>MCA</sub> 2 eng inop, in ground effect', fmt(vmcaI2,0) + ' KIAS', 'Fig 3A-61']);
     rows.push(['V<sub>MCA</sub> 1 eng inop, out of ground effect', fmt(vmcaO1,0) + ' KIAS', 'Fig 3A-65']);
@@ -1590,7 +1633,7 @@
     renderProcedure({
       tq: tqR.tq, tqLimited: tqR.limited, ram: ram, accTime: accTime, chkSpeed: chkSpeed,
       vrUsed: vrUsed, vrRaw: vrRaw, vrCapped: vrCapped, vrot: vrot, vto: vto, vobs: vobs,
-      vmcaI1: vmcaI1, vmcaO1: vmcaO1, vmcaO2: vmcaO2
+      vmcaI1: vmcaI1, vmcaO1: vmcaO1, vmcaO2: vmcaO2, vmcg: vmcgV, vmcgNotDry: vmcgNotDry
     });
   }
 
@@ -1689,6 +1732,20 @@
       note: 'No worked examples on either figure. Each of the four panels was traced curve by curve and fitted with residuals of 0.1&ndash;1.6 KIAS; the two-engine-inoperative panels are the loosest because their curves crowd together at the warm end. The pressure-altitude labels printed at the right edge of each panel were used as an independent check on the assignment of curves to altitudes.'
     });
 
+    // --- Vmcg (Fig 3A-57) against the printed STD DAY line ---
+    var vgPA = [4, 8, 12], vgSD = [82.13, 77.66, 72.96];
+    var vgV = vgPA.map(function(k){ return vmcg(isaTemp(k*1000), k*1000); });
+    var vgD = function(i){ var e = vgV[i] - vgSD[i]; return (e >= 0 ? '+' : '') + e.toFixed(2) + ' kt'; };
+    cards.push({
+      title: 'Fig 3A&#8209;57 &mdash; V<sub>MCG</sub>',
+      rows: [
+        ['4,000 ft at ISA (+7.1 &deg;C)', fmt(vgV[0],2) + ' KIAS', 'STD DAY line: ' + fmt(vgSD[0],2), vgD(0)],
+        ['8,000 ft at ISA (&minus;0.8 &deg;C)', fmt(vgV[1],2) + ' KIAS', 'STD DAY line: ' + fmt(vgSD[1],2), vgD(1)],
+        ['12,000 ft at ISA (&minus;8.8 &deg;C)', fmt(vgV[2],2) + ' KIAS', 'STD DAY line: ' + fmt(vgSD[2],2), vgD(2)]
+      ],
+      note: 'No worked example on this chart. The six curves are straight segments between vertices at multiples of 10&nbsp;&deg;C with a knee at +46&nbsp;&deg;C; the 8-vertex model reproduces about 2,000 traced pixel columns per curve to 0.01 KIAS rms, and the reading limit is about &plusmn;0.1 KIAS. Independent check: the printed STD DAY line crosses each pressure-altitude curve at that altitude&rsquo;s ISA temperature, and it was traced separately from the curves; the model agrees with it to within 0.1 KIAS at every altitude, including the line&rsquo;s two ends. Covers 50&nbsp;% flaps <em>with</em> nosewheel steering (dry runway) only.'
+    });
+
     // --- Correction chains: Fig 3A-24, 3A-25 sh.2-3, 3A-99 ---
     // Note: brake pressure's own baseline differs by chart (Fig 3A-24: 2,030 psi;
     // Fig 3A-25: 3,000 psi) so each identity check below uses THAT chart's baseline.
@@ -1725,7 +1782,7 @@
   buildValidation();
   window.__DBG = { C:C, M:M, nomo:nomo, rowAt:rowAt, corrRefusal:corrRefusal, corrField:corrField, corrAccel:corrAccel,
     takeoffFactor:takeoffFactor, minFieldLength:minFieldLength, refusalFactor:refusalFactor, refusalSpeed:refusalSpeed,
-    accelCheckTime:accelCheckTime, pressureAltitude:pressureAltitude, smoe:smoe, slopeDelta:slopeDelta };
+    accelCheckTime:accelCheckTime, vmcg:vmcg, pressureAltitude:pressureAltitude, smoe:smoe, slopeDelta:slopeDelta };
 })();
 </script>
 

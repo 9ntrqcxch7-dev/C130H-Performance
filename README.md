@@ -10,9 +10,11 @@ Digitala prestandaräknare för C-130H från SMP 777 / FOM-B.
 
 ## Deployment
 
-Deployad på Netlify: https://c130hperformance.netlify.app
+Deployad på Vercel: https://c130h-performance.vercel.app
 
-Deploymentet är automatiserat från main-branchen i detta repo.
+Varje push till main i detta repo deployas automatiskt av Vercel.
+
+Den äldre Netlify-sajten (c130hperformance.netlify.app) är inte kopplad till detta repo och uppdateras inte längre.
 
 ## Ansvarsfriskrivning
 
